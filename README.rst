@@ -75,7 +75,6 @@ Required tools
 **************
 
 * XMOS XTC Tools: 15.3.1
-* Python 3, which writes the weights of the network when an application is built
 
 *********************************
 Required libraries (dependencies)

@@ -20,6 +20,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -108,6 +109,17 @@ def test_output(signal, tmp_path):
     # The probability of speech, of which full scale is INT32_MAX
     assert max(abs(a - b) for a, b in zip(native_vad, xcore_vad)) < 2 ** 31 / 1000
     assert max(xcore_vad) > 2 ** 30
+
+
+def test_weights_up_to_date(tmp_path):
+    """The checked-in VPU weights match what gen_rnn_weights.py produces from
+    third_party/rnnoise/src/rnn_data.c"""
+    repo = TESTS.parent
+    generated = tmp_path / "rnn_weights_xcore.c"
+    run([sys.executable, repo / "python" / "gen_rnn_weights.py",
+         RNNOISE / "src" / "rnn_data.c", generated], tmp_path)
+    checked_in = repo / "lib_rnnoise" / "src" / "rnn_weights_xcore.c"
+    assert generated.read_text() == checked_in.read_text()
 
 
 def test_realtime(tmp_path):

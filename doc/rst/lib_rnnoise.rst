@@ -16,8 +16,7 @@ RNNoise 0.1.1 which adds build options for small targets, each off by default: i
 describes them. The library turns them on, and replaces two parts of RNNoise with code for the VPU
 of xcore.ai which uses ``lib_xcore_math``:
 
-* the network, whose weights are 8 bits. The weights are written in the layout of the VPU when the
-  application is built, by ``python/gen_rnn_weights.py``, from those of RNNoise
+* the network, using pre-generated 8-bit weights in ``lib_rnnoise/src/rnn_weights_xcore.c``
 * the correlations of the pitch search
 
 The model and the algorithm are those of RNNoise 0.1.1.
@@ -38,8 +37,10 @@ To use this module, include ``lib_rnnoise`` in the application's ``APP_DEPENDENT
 organisation (``xross/lib_rnnoise``).
 
 `XCommon CMake` fetches RNNoise along with the library. In a copy of the repository made by hand,
-run ``git submodule update --init``: the build stops with a message if RNNoise is missing. The
-build needs Python 3.
+run ``git submodule update --init``: the build stops with a message if RNNoise is missing.
+
+Normal builds use the checked-in weights and do not need Python. To regenerate the weights at
+build time, configure with ``-DRNNOISE_GEN_WEIGHTS=ON`` and Python 3 available.
 
 An application includes ``rnnoise_xcore.h``, allocates a state for each channel, and gives it each
 frame in turn:

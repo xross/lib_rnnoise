@@ -21,8 +21,8 @@ set(LIB_INCLUDES api)
 set(LIB_OPTIONAL_HEADERS rnnoise_conf.h)
 
 # The network (rnn.c and rnn_data.c of RNNoise) is replaced by rnn_xcore.c and
-# the weights generated below. rnn_reader.c, which reads a model from a file,
-# is not built.
+# the VPU-formatted weights below. rnn_reader.c, which reads a model from a
+# file, is not built.
 set(LIB_C_SRCS src/rnnoise_xcore.c
                src/rnn_xcore.c
                src/pitch_xcore.c
@@ -32,21 +32,30 @@ set(LIB_C_SRCS src/rnnoise_xcore.c
                ${LIB_RNNOISE}/src/kiss_fft.c
                ${LIB_RNNOISE}/src/rnnoise_tables.c)
 
-# The weights of the network in the layout of the VPU, written from rnn_data.c
-# of RNNoise when the application is built
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
-set(LIB_RNNOISE_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/src.autogen/lib_rnnoise)
-set(LIB_RNNOISE_WEIGHTS ${LIB_RNNOISE_GEN_DIR}/rnn_weights_xcore.c)
-set(LIB_RNNOISE_GEN ${CMAKE_CURRENT_LIST_DIR}/../python/gen_rnn_weights.py)
-file(MAKE_DIRECTORY ${LIB_RNNOISE_GEN_DIR})
-add_custom_command(
-    OUTPUT ${LIB_RNNOISE_WEIGHTS}
-    COMMAND ${Python3_EXECUTABLE} ${LIB_RNNOISE_GEN} ${LIB_RNNOISE_ABS}/src/rnn_data.c ${LIB_RNNOISE_WEIGHTS}
-    DEPENDS ${LIB_RNNOISE_GEN} ${LIB_RNNOISE_ABS}/src/rnn_data.c
-    COMMENT "Generating the weights of RNNoise for the VPU"
-)
-file(RELATIVE_PATH LIB_RNNOISE_WEIGHTS_REL ${CMAKE_CURRENT_LIST_DIR} ${LIB_RNNOISE_WEIGHTS})
-list(APPEND LIB_C_SRCS ${LIB_RNNOISE_WEIGHTS_REL})
+# By default use the pre-generated VPU weights checked into src/rnn_weights_xcore.c
+# so normal builds do not require Python. Enable RNNOISE_GEN_WEIGHTS to regenerate
+# them from third_party/rnnoise/src/rnn_data.c at build time.
+if(NOT DEFINED RNNOISE_GEN_WEIGHTS)
+    set(RNNOISE_GEN_WEIGHTS OFF)
+endif()
+
+if(RNNOISE_GEN_WEIGHTS)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(LIB_RNNOISE_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/src.autogen/lib_rnnoise)
+    set(LIB_RNNOISE_WEIGHTS ${LIB_RNNOISE_GEN_DIR}/rnn_weights_xcore.c)
+    set(LIB_RNNOISE_GEN ${CMAKE_CURRENT_LIST_DIR}/../python/gen_rnn_weights.py)
+    file(MAKE_DIRECTORY ${LIB_RNNOISE_GEN_DIR})
+    add_custom_command(
+        OUTPUT ${LIB_RNNOISE_WEIGHTS}
+        COMMAND ${Python3_EXECUTABLE} ${LIB_RNNOISE_GEN} ${LIB_RNNOISE_ABS}/src/rnn_data.c ${LIB_RNNOISE_WEIGHTS}
+        DEPENDS ${LIB_RNNOISE_GEN} ${LIB_RNNOISE_ABS}/src/rnn_data.c
+        COMMENT "Generating the weights of RNNoise for the VPU"
+    )
+    file(RELATIVE_PATH LIB_RNNOISE_WEIGHTS_REL ${CMAKE_CURRENT_LIST_DIR} ${LIB_RNNOISE_WEIGHTS})
+    list(APPEND LIB_C_SRCS ${LIB_RNNOISE_WEIGHTS_REL})
+else()
+    list(APPEND LIB_C_SRCS src/rnn_weights_xcore.c)
+endif()
 
 # The sources of RNNoise include config.h where HAVE_CONFIG_H is defined: that
 # of src/config, which sets the options of RNNoise for xcore. The directories
