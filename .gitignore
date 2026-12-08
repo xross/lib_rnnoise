@@ -1,0 +1,25 @@
+# Tmp files & logs
+*.log
+*.swp
+*.swo
+*~
+*.DS_Store
+
+# Python
+*.pyc
+__pycache__/
+.pytest_cache/
+**/.venv*/
+pytest_result.xml
+
+# XMOS temp files
+**/build*/
+**/bin/
+**/.build*/
+*.pca.xml
+
+# XMOS binaries
+*.xe
+
+# Built documentation
+_xmosdoc_output/

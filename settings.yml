@@ -1,0 +1,23 @@
+# This file relates to internal XMOS infrastructure and should be ignored by external users
+---
+lib_name: lib_rnnoise
+project: '{{lib_name}}'
+title: '{{lib_name}}: RNNoise noise suppression'
+version: 0.1.0
+
+documentation:
+  exclude_patterns_path: doc/exclude_patterns.inc
+  root_doc: doc/rst/lib_rnnoise.rst
+  linkcheck_ignore_regex: ['']
+  cognidox_part_number: XM-000000-UG
+  doxygen_projects:
+    lib_rnnoise:
+      doxyfile_path: doc/Doxyfile.inc
+  pdfs:
+    doc/rst/lib_rnnoise.rst:
+      pdf_title: '{{title}}'
+      pdf_filename: '{{lib_name}}_v{{version}}'
+    README.rst:
+      pdf_title: '{{title}} (README)'
+      pdf_filename: '{{lib_name}}_v{{version}}_readme'
+      pdf_short: yes
