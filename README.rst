@@ -1,15 +1,15 @@
 :orphan:
 
-##########################################
+######################################
 lib_rnnoise: RNNoise noise suppression
-##########################################
+######################################
 
 :vendor: xross
 :version: 0.1.0
 :scope: General use
-:description: The RNNoise noise suppressor for xcore, using the VPU
+:description: The RNNoise noise suppressor for XCORE
 :category: Voice
-:keywords: DSP, noise suppression
+:keywords:
 :devices: xcore.ai
 
 *******
@@ -20,7 +20,7 @@ Summary
 a noise suppressor by Jean-Marc Valin which is part signal processing and part recurrent neural
 network. It works on one channel at 48 kHz, in frames of 10 ms.
 
-The library builds RNNoise 0.1.1 for xcore.ai with the network and the correlations of the pitch
+The library builds RNNoise for XCORE with the network and the correlations of the pitch
 search on the VPU, through ``lib_xcore_math``, and gives it an interface which takes Q1.31 samples
 and can be called from XC. A frame takes under 9 ms in a thread which has an eighth of a tile at
 600 MHz, so RNNoise can run beside seven other threads.
@@ -35,8 +35,8 @@ of RNNoise 0.1.1.
 * Upstream version: ``v0.1.1``
 * XMOS downstream revision: ``v0.1.1+xmos.1``
 
-RNNoise keeps its own licence, which is in ``third_party/rnnoise/COPYING``. The files of this
-library are under the XMOS Public Licence in ``LICENSE.rst``.
+RNNoise and the generated weights retain RNNoise's BSD licence in ``third_party/rnnoise/COPYING``.
+The wrapper code is under the XMOS Public Licence in ``LICENSE.rst``.
 
 ********
 Features
@@ -61,14 +61,12 @@ Known issues
 * The model is that of RNNoise 0.1. Later releases of RNNoise have a larger network, which removes
   more of the noise that changes quickly, such as typing: its weights of 1.4 MB or more do not fit
   in the memory of a tile.
-* The submodule is of a personal fork, ``xross/rnnoise``, until the fork has a home in
-  ``xmosforks``.
 
 ****************
 Development repo
 ****************
 
-* `lib_rnnoise <https://www.github.com/xross/lib_rnnoise>`_
+* `lib_rnnoise <https://www.github.com/xross/lib_rnnoise>`_ (https://www.github.com/xross/lib_rnnoise)
 
 **************
 Required tools
@@ -80,7 +78,7 @@ Required tools
 Required libraries (dependencies)
 *********************************
 
-* `lib_xcore_math <https://www.xmos.com/libraries/lib_xcore_math>`_
+* `lib_xcore_math <https://www.xmos.com/libraries/lib_xcore_math>`_ (https://www.xmos.com/libraries/lib_xcore_math)
 
 *************************
 Related application notes

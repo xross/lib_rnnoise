@@ -6,72 +6,136 @@ lib_rnnoise: RNNoise noise suppression
 Introduction
 ************
 
-This library removes noise from speech with `RNNoise <https://gitlab.xiph.org/xiph/rnnoise>`_, a
-noise suppressor by Jean-Marc Valin. RNNoise finds the energy of a frame in 22 bands and its
-pitch, gives these to a small recurrent neural network, and applies the gain which the network
-returns for each band. It works on one channel at 48 kHz, in frames of 10 ms.
+``lib_rnnoise`` removes noise from speech with `RNNoise <https://gitlab.xiph.org/xiph/rnnoise>`_, a
+noise suppressor by Jean-Marc Valin. RNNoise computes the energy of a frame across 22 bands and its
+pitch, feeds these features to a small recurrent neural network, and applies the gain returned for
+each band. It operates on one channel at 48 kHz in frames of 10 ms (480 samples).
 
-RNNoise is a git submodule of the library's repository, in ``third_party/rnnoise``. It is a fork of
-RNNoise 0.1.1 which adds build options for small targets, each off by default: its ``README``
-describes them. The library turns them on, and replaces two parts of RNNoise with code for the VPU
-of xcore.ai which uses ``lib_xcore_math``:
+The library adapts RNNoise 0.1.1 for XCORE using ``lib_xcore_math`` to run two parts of the
+algorithm on the VPU:
 
-* the network, using pre-generated 8-bit weights in ``lib_rnnoise/src/rnn_weights_xcore.c``
+* the recurrent neural network, using pre-generated 8-bit weights in
+  ``lib_rnnoise/src/rnn_weights_xcore.c``
 * the correlations of the pitch search
 
-The model and the algorithm are those of RNNoise 0.1.1.
+Normal application builds use the checked-in weights and do not require Python.
+
+Accessing the library software
+==============================
+
+The software in this library can be accessed either automatically through ``XCommon CMake`` when
+listed in an application's ``APP_DEPENDENT_MODULES``, or by cloning the Git repository from
+`GitHub <https://github.com/xross/lib_rnnoise>`_ into a sandbox directory:
+
+.. code-block:: console
+
+    git clone --recurse-submodules https://github.com/xross/lib_rnnoise.git
+
+In an existing clone made without ``--recurse-submodules``, initialise the ``third_party/rnnoise``
+submodule before building:
+
+.. code-block:: console
+
+    git submodule update --init
+
+The build stops with an error message if ``third_party/rnnoise`` is missing.
+
+Third-party source
+==================
+
+The Git submodule in ``third_party/rnnoise`` points to a fork of RNNoise 0.1.1. The fork retains
+the upstream noise suppression model and adds:
+
+* Opt-in build options for single-precision frame arithmetic, bounded stack use, caller-allocated
+  state, precomputed tables, a real-input FFT path using a 480-point complex FFT, and lower buffer
+  memory use.
+* Porting hooks to replace pitch correlations and shared network activation functions for
+  alternate implementations.
+
+The XCORE VPU implementations and weight conversion are part of ``lib_rnnoise``.
 
 * Upstream: https://gitlab.xiph.org/xiph/rnnoise
 * Upstream version: ``v0.1.1``
 * XMOS downstream revision: ``v0.1.1+xmos.1``
+  (`fork changelog <https://github.com/xross/rnnoise/blob/v0.1.1%2Bxmos.1/CHANGELOG.rst>`_)
 
-``lib_rnnoise`` is intended to be used with `XCommon CMake <https://www.xmos.com/file/xcommon-cmake-documentation/?version=latest>`_,
-the `XMOS` application build and dependency management system.
+RNNoise and the generated weights retain RNNoise's BSD licence, which is in
+``third_party/rnnoise/COPYING``.
 
 *****
 Usage
 *****
 
-To use this module, include ``lib_rnnoise`` in the application's ``APP_DEPENDENT_MODULES`` list in
-``CMakeLists.txt``. Until the library is under the `xmos` organisation, prefix it with the GitHub
-organisation (``xross/lib_rnnoise``).
+``lib_rnnoise`` is intended to be used with `XCommon CMake <https://www.xmos.com/file/xcommon-cmake-documentation/?version=latest>`_,
+the XMOS application build and dependency management system.
 
-`XCommon CMake` fetches RNNoise along with the library. In a copy of the repository made by hand,
-run ``git submodule update --init``: the build stops with a message if RNNoise is missing.
+To use this library in an application, add it to the application's ``APP_DEPENDENT_MODULES`` list
+in ``CMakeLists.txt``:
 
-Normal builds use the checked-in weights and do not need Python. To regenerate the weights at
-build time, configure with ``-DRNNOISE_GEN_WEIGHTS=ON`` and Python 3 available.
+.. code-block:: cmake
 
-An application includes ``rnnoise_xcore.h``, allocates a state for each channel, and gives it each
-frame in turn:
+    set(APP_DEPENDENT_MODULES "xross/lib_rnnoise(develop)")
+
+.. note:: This example follows ``develop`` because the wrapper has no release tag yet. For
+   reproducible builds, pin a release tag when available or pin a commit as described in
+   `XCommon CMake Dependency Management <https://www.xmos.com/documentation/XM-015090-PC/html/doc/dependency_management.html>`_.
+
+All ``lib_rnnoise`` functions are accessed via the ``rnnoise_xcore.h`` header file, which can be
+included from both C and XC:
 
 .. code-block:: c
 
     #include "rnnoise_xcore.h"
+
+Allocate one ``rnnoise_xcore_state_t`` instance per channel, initialise it with
+``rnnoise_xcore_init()``, and pass 480-sample frames at 48 kHz in turn:
+
+.. code-block:: c
 
     static rnnoise_xcore_state_t state;
     static int32_t frame[RNNOISE_XCORE_FRAME_SAMPLES];
 
     rnnoise_xcore_init(&state);
     while (1) {
-        /* 480 samples at 48 kHz, as Q1.31, into frame */
+        /* 480 Q1.31 samples at 48 kHz into frame */
         int32_t speech = rnnoise_xcore_process_frame(&state, frame, frame);
-        /* frame now has the samples of 10 ms before, with their noise removed */
+        /* frame now holds the denoised samples, delayed by one 10 ms frame */
     }
 
-The output is later than the input by one frame. ``rnnoise_xcore.h`` can be included in XC. The
-headers of RNNoise itself are not on the include path of the application: it has headers with
-names an application might use, such as ``common.h``.
+The output is delayed relative to the input by one frame (10 ms). The headers of RNNoise itself are
+kept private to the library so names such as ``common.h`` and ``arch.h`` do not clash with
+application headers.
 
-The functions share their buffers, so no two calls may run at once. Call them from one thread. A
-thread can process several channels in turn, each with a state of its own.
+Scratch buffers are shared across calls, so ``rnnoise_xcore_process_frame()`` and
+``rnnoise_xcore_process_frame_f32()`` must be called from one thread at a time. A single thread may
+process multiple channels sequentially using a separate ``rnnoise_xcore_state_t`` for each channel.
 
 *************
 Configuration
 *************
 
-An application which needs other than the defaults has a file named ``rnnoise_conf.h`` in one of
-its include directories, which `XCommon CMake` detects.
+Fixed XCORE build options
+=========================
+
+The RNNoise fork leaves its embedded build options off by default. ``lib_rnnoise`` always enables
+four of them in its private ``lib_rnnoise/src/config/config.h``:
+
+* ``RNNOISE_SINGLE_PRECISION`` uses single-precision frame arithmetic to avoid the cost of
+  double-precision arithmetic on XCORE.
+* ``RNNOISE_FIXED_STACK`` uses fixed-size buffers and avoids recursion so the XTC Tools can
+  calculate stack usage at build time.
+* ``RNNOISE_CONST_TABLES`` uses precomputed tables and FFT setup data instead of preparing them at
+  run time.
+* ``RNNOISE_STATIC_ALLOC`` puts state allocation in the caller's hands so the library uses no heap.
+
+See the `RNNoise fork README <https://github.com/xross/rnnoise/blob/v0.1.1%2Bxmos.1/README>`_
+for option dependencies and numerical differences.
+
+Application overrides
+=====================
+
+Applications can override the following options in an optional ``rnnoise_conf.h`` header in one
+of their ``APP_INCLUDES`` directories. XCommon CMake detects the header automatically.
 
 .. list-table::
    :header-rows: 1
@@ -80,20 +144,40 @@ its include directories, which `XCommon CMake` detects.
    * - Definition
      - Purpose
    * - ``RNNOISE_REAL_FFT``
-     - 1 by default, with which each transform of a frame is an FFT of 480 points. Define as 0 for
-       the FFT of 960 points of RNNoise as it was released, to compare: the output differs by
-       rounding only. A frame then takes longer than a thread with an eighth of a tile has.
+     - ``1`` by default, performing each real-signal transform with a 480-point complex FFT. Define
+       as ``0`` to use the original 960-point complex FFT for comparison (the output differs by
+       rounding only, and a frame then exceeds a 75 MIPS single-thread budget).
    * - ``RNNOISE_LOW_MEMORY``
-     - 1 by default where ``RNNOISE_REAL_FFT`` is, which it needs. Define as 0 for the buffers of
-       RNNoise as it was released: about twice the stack, and a state of 19 kB. The output is the
-       same.
+     - ``1`` by default when ``RNNOISE_REAL_FFT`` is ``1`` (which it requires). Define as ``0`` to
+       use the original transform buffers (~2× the stack and a 19 kB state), with identical output.
+
+Regenerating the VPU weights
+============================
+
+The XCORE VPU kernels expect the RNNoise weights in a different layout from the upstream model
+data. Normal builds use the checked-in conversion in ``lib_rnnoise/src/rnn_weights_xcore.c`` and
+do not need Python.
+
+The ``lib_rnnoise`` CMake option ``RNNOISE_GEN_WEIGHTS`` defaults to ``OFF``. Enable it to test
+changes to the model data or conversion script with freshly converted weights before updating
+the checked-in file. This mode requires Python 3 but no additional packages. From the application's
+directory, run:
+
+.. code-block:: console
+
+    cmake -G "Unix Makefiles" -B build_regen -DRNNOISE_GEN_WEIGHTS=ON
+    xmake -C build_regen
+
+The build generates ``rnn_weights_xcore.c`` from ``third_party/rnnoise/src/rnn_data.c`` in the
+build directory and leaves the checked-in file unchanged. To update the checked-in file itself,
+run ``python3 python/gen_rnn_weights.py`` from the ``lib_rnnoise`` repository root.
 
 **************
 Resource usage
 **************
 
-These figures are for the library at its defaults, built with XTC Tools 15.3.1 and run in the
-simulator. The USB Audio integration has also been smoke-tested on the XK-EVK-XU316.
+These figures are for the library at its defaults, built with XTC Tools 15.3.1. Frame timings are
+from the simulator. The USB Audio integration was smoke-tested on the XK-EVK-XU316.
 
 .. list-table::
    :header-rows: 1
@@ -101,30 +185,28 @@ simulator. The USB Audio integration has also been smoke-tested on the XK-EVK-XU
 
    * - Resource
      - Use
-   * - Time for a frame of 10 ms
-     - 8.7 ms on average and 8.9 ms at most, in a thread with an eighth of a tile at 600 MHz
-       (75 MIPS): 65 MIPS on average and 67 MIPS at most
-   * - Memory of the test application ``tests/realtime``, which is little but the library
-     - 197 kB: 152 kB of data, of which 98 kB are the weights, 29 kB of code and 16 kB of stack
-   * - State of each channel
+   * - Time for a 10 ms frame
+     - 8.7 ms mean and 8.9 ms worst-case in a thread with one eighth of a 600 MHz tile
+       (75 MIPS): 65 MIPS mean, 67 MIPS worst-case
+   * - Memory of the ``tests/realtime`` test application
+     - 197 kB total: 152 kB data (98 kB weights), 29 kB code, 16 kB stack
+   * - State per channel (``rnnoise_xcore_state_t``)
      - 10.3 kB
 
-The stack is calculated by the tools: RNNoise is built with no variable length array, recursion or
-function pointer.
+Stack usage is statically calculated by the XTC tools (no variable-length arrays, recursion or
+function pointers). No heap allocation is used.
 
-The output of the library on xcore is within 75 dB of that of RNNoise 0.1.1 built on a host, on the
-test signal of the fork. The difference is that of the single precision arithmetic which the
-library turns on, not of the VPU: the same sources built for the host give 75 dB too, and the two
-are 88 dB apart.
+On the fork's test signal, the XCORE simulator output is within 75 dB of upstream RNNoise 0.1.1
+built on a host (matching the 75 dB of the single-precision host build to within 88 dB).
 
 *****
 Tests
 *****
 
-``tests/test_lib_rnnoise.py`` runs two applications in the simulator. ``process_file`` puts a test
-signal through the library, and the test compares the output with that of the same sources built
-for the host and with that of RNNoise as released. ``realtime`` times each frame in a thread while
-the other seven of the tile are busy.
+``tests/test_lib_rnnoise.py`` verifies that the checked-in VPU weights match
+``python/gen_rnn_weights.py``, compares the XCORE simulator output of ``process_file`` against both
+the native host build and upstream RNNoise 0.1.1, and checks in ``realtime`` that every frame
+completes within 10 ms on one of eight active hardware threads.
 
 .. code-block:: console
 
@@ -136,11 +218,15 @@ the other seven of the tile are busy.
     xmake -C build_native
     pytest
 
-The fork of RNNoise has a test of its own, which runs on a host and checks each of its options
-against RNNoise 0.1.1: ``sh third_party/rnnoise/tests/test_options.sh``.
+The RNNoise fork also provides a standalone host test checking each of its build options against
+RNNoise 0.1.1:
+
+.. code-block:: console
+
+    sh third_party/rnnoise/tests/test_options.sh
 
 *************
-API reference
+API Reference
 *************
 
 .. doxygengroup:: rnnoise_xcore

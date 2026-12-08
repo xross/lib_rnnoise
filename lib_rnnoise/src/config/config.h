@@ -1,7 +1,7 @@
 // Copyright 2026 XMOS LIMITED.
 // This Software is subject to the terms of the XMOS Public Licence: Version 1.
 
-/* The configuration of RNNoise for xcore. Each source of third_party/rnnoise
+/* The configuration of RNNoise for XCORE. Each source of third_party/rnnoise
    includes it, as HAVE_CONFIG_H is defined for them, before anything else.
 
    It is in a directory of its own, which only the sources of this library
